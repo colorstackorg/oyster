@@ -17,6 +17,7 @@ import { getPineconeIndex } from '@/infrastructure/pinecone';
 import { cache, ONE_HOUR_IN_SECONDS } from '@/infrastructure/redis';
 import { sendSlackNotification } from '@/modules/notifications/use-cases/send-slack-notification';
 import { slack } from '@/modules/slack/instances';
+import { buildMemberProfileUserPrompt } from '@/modules/slack/slack.prompts';
 import { IS_PRODUCTION } from '@/shared/env';
 import { fail, type Result, success } from '@/shared/utils/core';
 
@@ -458,8 +459,6 @@ const MEMBER_PROFILE_SYSTEM_PROMPT = dedent`
     aspiring software engineers (and product managers/designers). We're a
     community of 10,000+ members across 100+ universities. We are a virtual
     community that uses Slack as our main communication/connection tool.
-
-    Today's date is ${dayjs().format('YYYY-MM-DD')}.
   </context>
 
   <output_format>
@@ -570,12 +569,10 @@ export async function answerMemberProfileQuestion({
 
   const formattedThreads = threadsResult.data.map(formatThreadForLLM);
 
-  const userPrompt = dedent`
-    Please answer the following question based on the Slack context provided:
-
-    <question>${question}</question>
-    <threads>${formattedThreads.join('\n\n')}</threads>
-  `;
+  const userPrompt = buildMemberProfileUserPrompt({
+    question,
+    formattedThreads,
+  });
 
   const completionResult = await getChatCompletion({
     maxTokens: 1000,
