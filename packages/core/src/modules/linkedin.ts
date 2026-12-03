@@ -67,7 +67,7 @@ const LinkedInEducation = z
     fieldOfStudy: z.string().nullish(),
     period: z.string().nullish(),
     schoolName: z.string(),
-    schoolLinkedinUrl: z.string().url(),
+    schoolLinkedinUrl: z.string().url().nullish(),
     startDate: LinkedInDate.nullish(),
   })
   .transform((education) => {
@@ -90,6 +90,10 @@ const LinkedInEducation = z
     // If we couldn't find the field of study anywhere and the actual
     // field was empty too, we'll skip.
     if (!education.fieldOfStudy && !fieldOfStudy) {
+      return null;
+    }
+
+    if (!education.schoolLinkedinUrl) {
       return null;
     }
 
@@ -649,7 +653,15 @@ async function splitBatch(
         );
 
         if (value) {
-          const result = LinkedInResult.parse(value);
+          const parsed = LinkedInResult.safeParse(value);
+
+          if (!parsed.success) {
+            console.error(parsed.error);
+
+            return finishSync(member.id);
+          }
+
+          const result = parsed.data;
           const url = new URL(result.originalQuery.url);
           const memberId = url.searchParams.get('id');
 
@@ -736,20 +748,20 @@ async function scrapeProfiles(profilesToScrape: string[]) {
     })
   );
 
-  // Now that we've cached the profiles, we can parse the results and
-  // actually get the full profile.
-  const newResults = z.array(LinkedInResult).parse(apifyResult);
-
   let failedCount = 0;
 
   await db.transaction().execute(async (trx) => {
     await Promise.all(
-      newResults.map(async (result) => {
-        if (!result.error) {
-          return successfulResults.push(result);
+      resultsToCache.map(async (raw) => {
+        const result = LinkedInResult.safeParse(raw);
+
+        if (!result.success) {
+          console.error(result.error);
+        } else if (!result.data.error) {
+          return successfulResults.push(result.data);
         }
 
-        const url = new URL(result.originalQuery.url);
+        const url = new URL(raw.originalQuery.url);
         const memberId = url.searchParams.get('id') as string;
 
         await finishSync(memberId, trx);
