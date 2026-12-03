@@ -67,7 +67,7 @@ const LinkedInEducation = z
     fieldOfStudy: z.string().nullish(),
     period: z.string().nullish(),
     schoolName: z.string(),
-    schoolLinkedinUrl: z.string().url(),
+    schoolLinkedinUrl: z.string().url().nullish(),
     startDate: LinkedInDate.nullish(),
   })
   .transform((education) => {
@@ -90,6 +90,10 @@ const LinkedInEducation = z
     // If we couldn't find the field of study anywhere and the actual
     // field was empty too, we'll skip.
     if (!education.fieldOfStudy && !fieldOfStudy) {
+      return null;
+    }
+
+    if (!education.schoolLinkedinUrl) {
       return null;
     }
 
