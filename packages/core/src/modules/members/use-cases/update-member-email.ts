@@ -1,3 +1,5 @@
+import { sql } from 'kysely';
+
 import { db } from '@oyster/db';
 import { type Student } from '@oyster/types';
 
@@ -23,7 +25,7 @@ export async function updateMemberEmail({ email, id }: UpdateMemberEmailInput) {
   const existingEmail = await db
     .selectFrom('studentEmails')
     .select(['email', 'studentId'])
-    .where('email', 'ilike', email)
+    .where(sql`lower(email)`, '=', sql<string>`lower(${email})`)
     .executeTakeFirst();
 
   if (existingEmail && existingEmail.studentId !== student.id) {
@@ -52,7 +54,11 @@ export async function updateMemberEmail({ email, id }: UpdateMemberEmailInput) {
 
     await trx
       .deleteFrom('studentEmails')
-      .where('email', 'ilike', student.previousEmail)
+      .where(
+        sql`lower(email)`,
+        '=',
+        sql<string>`lower(${student.previousEmail})`
+      )
       .where('studentId', '=', student.id)
       .execute();
   });
