@@ -367,6 +367,17 @@ type SyncLinkedInProfilesOptions = Partial<{
   useCache?: boolean;
 }>;
 
+type SyncLinkedInProfilesResult = {
+  /**
+   * The members whose LinkedIn profile was fetched, parsed and saved. A
+   * requested member missing from this list was not synced: the scraper
+   * failed, the profile didn't match our schema, or saving it failed.
+   *
+   * When the sync is split into background jobs, this is empty.
+   */
+  syncedMemberIds: string[];
+};
+
 /**
  * Syncs a members' LinkedIn profiles (work, education, etc.) with their
  * respective database records. This is a complex process which executes the
@@ -387,10 +398,14 @@ type SyncLinkedInProfilesOptions = Partial<{
  * @param options.memberIds - Optional array of member IDs to sync. If not
  *   provided, all members with a LinkedIn URL will be synced.
  * @param options.limit - Optional limit on the number of members to sync.
+ * @returns The members that were synced, so callers can tell a failed sync
+ *   from a profile that had no changes.
  */
 export async function syncLinkedInProfiles(
   options?: SyncLinkedInProfilesOptions
-) {
+): Promise<SyncLinkedInProfilesResult> {
+  const syncedMemberIds: string[] = [];
+
   const { members, memberMap, educationMap, experienceMap } =
     await loadAllData(options);
 
@@ -409,7 +424,7 @@ export async function syncLinkedInProfiles(
       });
     });
 
-    return;
+    return { syncedMemberIds };
   }
 
   for (let i = 0; i < batches.length; i++) {
@@ -441,15 +456,21 @@ export async function syncLinkedInProfiles(
           return;
         }
 
-        await processProfile({
+        const synced = await processProfile({
           educations,
           experiences,
           member,
           profile,
         });
+
+        if (synced) {
+          syncedMemberIds.push(memberId);
+        }
       })
     );
   }
+
+  return { syncedMemberIds };
 }
 
 async function loadAllData(options?: SyncLinkedInProfilesOptions) {
@@ -797,7 +818,7 @@ async function processProfile({
   experiences,
   member,
   profile,
-}: ProcessProfileInput) {
+}: ProcessProfileInput): Promise<boolean> {
   let educationCreates = 0;
   let educationUpdates = 0;
   let experienceCreates = 0;
@@ -891,11 +912,15 @@ async function processProfile({
       memberUpdates;
 
     console.log(`Synced member ${member.id} with ${totalUpdates} updates.`);
+
+    return true;
   } catch (error) {
     await finishSync(member.id);
 
     console.error(error);
     console.error(`Failed to sync member ${member.id}.`);
+
+    return false;
   }
 }
 
