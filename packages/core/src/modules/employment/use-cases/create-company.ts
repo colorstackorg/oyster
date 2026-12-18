@@ -1,3 +1,5 @@
+import { sql } from 'kysely';
+
 import { db } from '@oyster/db';
 import { id } from '@oyster/utils';
 
@@ -46,6 +48,15 @@ export async function createCompany({
     });
   }
 
+  const existingCompany = await findExistingCompany({ domain, linkedinSlug });
+
+  if (existingCompany) {
+    return fail<{ id: string }, object>({
+      code: 409,
+      error: `${existingCompany.name} already exists in the database.`,
+    });
+  }
+
   const companyId = id();
 
   await db
@@ -60,6 +71,51 @@ export async function createCompany({
     .execute();
 
   return success<{ id: string }, object>({ id: companyId });
+}
+
+type FindExistingCompanyInput = {
+  domain: string;
+  linkedinSlug?: string;
+};
+
+/**
+ * Finds a company that a manual entry would duplicate: one with the same
+ * domain (ignoring case and a leading "www."), or the same LinkedIn slug or ID
+ * when one was given. Companies that only share a display name are distinct,
+ * so the name isn't used.
+ */
+async function findExistingCompany({
+  domain,
+  linkedinSlug,
+}: FindExistingCompanyInput) {
+  const normalizedDomain = normalizeDomain(domain);
+
+  return db
+    .selectFrom('companies')
+    .select(['id', 'name'])
+    .where((eb) => {
+      return eb.or([
+        eb(
+          sql`regexp_replace(lower(domain), '^www\\.', '')`,
+          '=',
+          normalizedDomain
+        ),
+        ...(linkedinSlug
+          ? [
+              eb('linkedinSlug', '=', linkedinSlug),
+              eb('linkedinId', '=', linkedinSlug),
+            ]
+          : []),
+      ]);
+    })
+    .executeTakeFirst();
+}
+
+function normalizeDomain(domain: string) {
+  return domain
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, '');
 }
 
 async function createCompanyFromLinkedIn(
