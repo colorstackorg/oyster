@@ -1,5 +1,6 @@
 import {
   type ActionFunctionArgs,
+  data,
   Form,
   type LoaderFunctionArgs,
   redirect,
@@ -26,10 +27,22 @@ export async function loader({ request }: LoaderFunctionArgs) {
 export async function action({ request }: ActionFunctionArgs) {
   const session = await ensureUserAuthenticated(request);
 
-  await syncLinkedInProfiles({
-    memberIds: [user(session)],
+  const memberId = user(session);
+
+  const { syncedMemberIds } = await syncLinkedInProfiles({
+    memberIds: [memberId],
     useCache: false,
   });
+
+  if (!syncedMemberIds.includes(memberId)) {
+    return data(
+      {
+        error:
+          "We couldn't sync your LinkedIn profile. Check that your LinkedIn URL is correct and your profile is public, then try again.",
+      },
+      { status: 502 }
+    );
+  }
 
   toast(session, {
     message: 'Synced LinkedIn profile.',
