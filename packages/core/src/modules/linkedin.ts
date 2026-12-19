@@ -367,17 +367,6 @@ type SyncLinkedInProfilesOptions = Partial<{
   useCache?: boolean;
 }>;
 
-type SyncLinkedInProfilesResult = {
-  /**
-   * The members whose LinkedIn profile was fetched, parsed and saved. A
-   * requested member missing from this list was not synced: the scraper
-   * failed, the profile didn't match our schema, or saving it failed.
-   *
-   * When the sync is split into background jobs, this is empty.
-   */
-  syncedMemberIds: string[];
-};
-
 /**
  * Syncs a members' LinkedIn profiles (work, education, etc.) with their
  * respective database records. This is a complex process which executes the
@@ -398,12 +387,14 @@ type SyncLinkedInProfilesResult = {
  * @param options.memberIds - Optional array of member IDs to sync. If not
  *   provided, all members with a LinkedIn URL will be synced.
  * @param options.limit - Optional limit on the number of members to sync.
- * @returns The members that were synced, so callers can tell a failed sync
- *   from a profile that had no changes.
+ * @returns The IDs of the members whose profile was fetched, parsed and
+ *   saved, so callers can tell a failed sync from a profile that had no
+ *   changes. A requested member missing from the array was not synced. When
+ *   the sync is split into background jobs, the array is empty.
  */
 export async function syncLinkedInProfiles(
   options?: SyncLinkedInProfilesOptions
-): Promise<SyncLinkedInProfilesResult> {
+): Promise<string[]> {
   const syncedMemberIds: string[] = [];
 
   const { members, memberMap, educationMap, experienceMap } =
@@ -424,7 +415,7 @@ export async function syncLinkedInProfiles(
       });
     });
 
-    return { syncedMemberIds };
+    return syncedMemberIds;
   }
 
   for (let i = 0; i < batches.length; i++) {
@@ -470,7 +461,7 @@ export async function syncLinkedInProfiles(
     );
   }
 
-  return { syncedMemberIds };
+  return syncedMemberIds;
 }
 
 async function loadAllData(options?: SyncLinkedInProfilesOptions) {

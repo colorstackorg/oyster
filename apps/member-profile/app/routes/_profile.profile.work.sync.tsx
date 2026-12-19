@@ -29,10 +29,24 @@ export async function action({ request }: ActionFunctionArgs) {
 
   const memberId = user(session);
 
-  const { syncedMemberIds } = await syncLinkedInProfiles({
-    memberIds: [memberId],
-    useCache: false,
-  });
+  let syncedMemberIds: string[];
+
+  try {
+    syncedMemberIds = await syncLinkedInProfiles({
+      memberIds: [memberId],
+      useCache: false,
+    });
+  } catch {
+    // The scrape can throw on a network failure or an unsuccessful API
+    // response; return a generic retry message instead of a 500.
+    return data(
+      {
+        error:
+          'Something went wrong while syncing your LinkedIn profile. Please try again in a moment.',
+      },
+      { status: 502 }
+    );
+  }
 
   if (!syncedMemberIds.includes(memberId)) {
     return data(

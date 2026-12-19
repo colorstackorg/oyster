@@ -60,7 +60,7 @@ describe(syncLinkedInProfiles.name, () => {
   test('Should report a valid profile with no changes as synced.', async () => {
     apifyResponse = [validProfile];
 
-    const { syncedMemberIds } = await sync();
+    const syncedMemberIds = await sync();
 
     expect(syncedMemberIds).toEqual([student1.id!]);
   });
@@ -68,7 +68,7 @@ describe(syncLinkedInProfiles.name, () => {
   test('Should not report a member as synced when the scraper fails.', async () => {
     apifyResponse = [{ error: ['Profile unavailable'], originalQuery }];
 
-    const { syncedMemberIds } = await sync();
+    const syncedMemberIds = await sync();
 
     expect(syncedMemberIds).toEqual([]);
   });
@@ -76,7 +76,7 @@ describe(syncLinkedInProfiles.name, () => {
   test('Should not report a member as synced when the profile fails validation.', async () => {
     apifyResponse = [{ ...validProfile, location: null }];
 
-    const { syncedMemberIds } = await sync();
+    const syncedMemberIds = await sync();
 
     expect(syncedMemberIds).toEqual([]);
   });
@@ -84,7 +84,7 @@ describe(syncLinkedInProfiles.name, () => {
   test('Should not report a member as synced when the scraper returns nothing for them.', async () => {
     apifyResponse = [];
 
-    const { syncedMemberIds } = await sync();
+    const syncedMemberIds = await sync();
 
     expect(syncedMemberIds).toEqual([]);
   });
@@ -104,7 +104,7 @@ describe(syncLinkedInProfiles.name, () => {
       },
     ];
 
-    const { syncedMemberIds } = await sync();
+    const syncedMemberIds = await sync();
 
     expect(syncedMemberIds).toEqual([student1.id!]);
   });
@@ -136,7 +136,7 @@ describe(syncLinkedInProfiles.name, () => {
       },
     ];
 
-    const { syncedMemberIds } = await syncLinkedInProfiles({
+    const syncedMemberIds = await syncLinkedInProfiles({
       memberIds: [student1.id!, otherId],
       useCache: false,
     });
