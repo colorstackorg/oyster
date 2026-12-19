@@ -15,10 +15,12 @@ async function getEmails() {
     .selectFrom('studentEmails')
     .select('email')
     .where('studentId', '=', student1.id!)
-    .orderBy('email')
     .execute();
 
-  return rows.map((row) => row.email);
+  // Sort in JS rather than SQL: Postgres ORDER BY is collation-dependent (CI
+  // and local collations order punctuation like "%" and "." differently), so
+  // sort deterministically here since the tests only check which emails exist.
+  return rows.map((row) => row.email).sort();
 }
 
 async function getPrimaryEmail() {
