@@ -17,14 +17,14 @@ export async function createCompany({
   linkedinSlug,
   name,
 }: Omit<AdminCreateCompanyInput, 'resumeBookIds'>): Promise<
-  Result<{ id: string }, object>
+  Result<{ id: string }, { id: string }>
 > {
   if (linkedinSlug && isApifyConfigured()) {
     try {
       return await createCompanyFromLinkedIn(linkedinSlug);
     } catch {
       if (!name || !domain) {
-        return fail<{ id: string }, object>({
+        return fail<{ id: string }, { id: string }>({
           code: 502,
           error:
             'Failed to fetch company from LinkedIn. Enter a name and domain manually, or try again later.',
@@ -34,7 +34,7 @@ export async function createCompany({
   }
 
   if (linkedinSlug && !isApifyConfigured() && (!name || !domain)) {
-    return fail<{ id: string }, object>({
+    return fail<{ id: string }, { id: string }>({
       code: 400,
       error:
         'Apify is not configured. Enter a company name and domain manually, or set APIFY_API_TOKEN.',
@@ -42,7 +42,7 @@ export async function createCompany({
   }
 
   if (!name || !domain) {
-    return fail<{ id: string }, object>({
+    return fail<{ id: string }, { id: string }>({
       code: 400,
       error: 'Company name and domain are required.',
     });
@@ -51,8 +51,9 @@ export async function createCompany({
   const existingCompany = await findExistingCompany({ domain, linkedinSlug });
 
   if (existingCompany) {
-    return fail<{ id: string }, object>({
+    return fail<{ id: string }, { id: string }>({
       code: 409,
+      context: { id: existingCompany.id },
       error: `${existingCompany.name} already exists in the database.`,
     });
   }
@@ -62,7 +63,7 @@ export async function createCompany({
   await db
     .insertInto('companies')
     .values({
-      domain,
+      domain: normalizeDomain(domain),
       id: companyId,
       ...(imageUrl && { imageUrl }),
       ...(linkedinSlug && { linkedinSlug }),
@@ -70,7 +71,7 @@ export async function createCompany({
     })
     .execute();
 
-  return success<{ id: string }, object>({ id: companyId });
+  return success<{ id: string }, { id: string }>({ id: companyId });
 }
 
 type FindExistingCompanyInput = {
@@ -96,7 +97,7 @@ async function findExistingCompany({
     .where((eb) => {
       return eb.or([
         eb(
-          sql`regexp_replace(lower(domain), '^www\\.', '')`,
+          sql`regexp_replace(regexp_replace(lower(domain), '^(https?://)?(www\\.)?', ''), '/.*$', '')`,
           '=',
           normalizedDomain
         ),
@@ -115,12 +116,14 @@ function normalizeDomain(domain: string) {
   return domain
     .trim()
     .toLowerCase()
-    .replace(/^www\./, '');
+    .replace(/^https?:\/\//, '') // Strip the scheme (http:// or https://).
+    .replace(/^www\./, '') // Strip a leading "www.".
+    .replace(/\/.*$/, ''); // Strip a trailing slash and any path.
 }
 
 async function createCompanyFromLinkedIn(
   linkedinSlug: string
-): Promise<Result<{ id: string }, object>> {
+): Promise<Result<{ id: string }, { id: string }>> {
   const existingCompany = await db
     .selectFrom('companies')
     .select(['id', 'name'])
@@ -133,8 +136,9 @@ async function createCompanyFromLinkedIn(
     .executeTakeFirst();
 
   if (existingCompany) {
-    return fail<{ id: string }, object>({
+    return fail<{ id: string }, { id: string }>({
       code: 409,
+      context: { id: existingCompany.id },
       error: `${existingCompany.name} already exists in the database.`,
     });
   }
@@ -142,7 +146,7 @@ async function createCompanyFromLinkedIn(
   const companyFromLinkedIn = await fetchCompanyFromLinkedIn(linkedinSlug);
 
   if (!companyFromLinkedIn) {
-    return fail<{ id: string }, object>({
+    return fail<{ id: string }, { id: string }>({
       code: 404,
       error: 'Company not found on LinkedIn.',
     });
@@ -165,5 +169,5 @@ async function createCompanyFromLinkedIn(
     })
     .execute();
 
-  return success<{ id: string }, object>({ id: companyId });
+  return success<{ id: string }, { id: string }>({ id: companyId });
 }

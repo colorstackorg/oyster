@@ -69,6 +69,38 @@ describe(createCompany.name, () => {
     expect(await countCompanies()).toBe(before);
   });
 
+  test('Should match the domain ignoring a scheme, "www." and a path.', async () => {
+    await db.insertInto('companies').values(company4).execute();
+
+    const result = await createCompany({
+      domain: 'https://www.stripe.com/jobs',
+      name: 'Stripe',
+    });
+
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.code).toBe(409);
+
+    // The failure carries the existing company's id so the UI can link to it.
+    expect(!result.ok && result.context).toEqual({ id: company4.id! });
+  });
+
+  test('Should store the normalized domain for a new company.', async () => {
+    const result = await createCompany({
+      domain: 'https://www.Example.com/careers',
+      name: 'Example',
+    });
+
+    expect(result.ok).toBe(true);
+
+    const company = await db
+      .selectFrom('companies')
+      .select('domain')
+      .where('id', '=', (result as { data: { id: string } }).data.id)
+      .executeTakeFirstOrThrow();
+
+    expect(company.domain).toBe('example.com');
+  });
+
   test('Should create companies that only share a display name.', async () => {
     await db.insertInto('companies').values(company4).execute();
 
