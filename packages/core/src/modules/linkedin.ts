@@ -387,10 +387,16 @@ type SyncLinkedInProfilesOptions = Partial<{
  * @param options.memberIds - Optional array of member IDs to sync. If not
  *   provided, all members with a LinkedIn URL will be synced.
  * @param options.limit - Optional limit on the number of members to sync.
+ * @returns The IDs of the members whose profile was fetched, parsed and
+ *   saved, so callers can tell a failed sync from a profile that had no
+ *   changes. A requested member missing from the array was not synced. When
+ *   the sync is split into background jobs, the array is empty.
  */
 export async function syncLinkedInProfiles(
   options?: SyncLinkedInProfilesOptions
-) {
+): Promise<string[]> {
+  const syncedMemberIds: string[] = [];
+
   const { members, memberMap, educationMap, experienceMap } =
     await loadAllData(options);
 
@@ -409,7 +415,7 @@ export async function syncLinkedInProfiles(
       });
     });
 
-    return;
+    return syncedMemberIds;
   }
 
   for (let i = 0; i < batches.length; i++) {
@@ -441,15 +447,21 @@ export async function syncLinkedInProfiles(
           return;
         }
 
-        await processProfile({
+        const synced = await processProfile({
           educations,
           experiences,
           member,
           profile,
         });
+
+        if (synced) {
+          syncedMemberIds.push(memberId);
+        }
       })
     );
   }
+
+  return syncedMemberIds;
 }
 
 async function loadAllData(options?: SyncLinkedInProfilesOptions) {
@@ -797,7 +809,7 @@ async function processProfile({
   experiences,
   member,
   profile,
-}: ProcessProfileInput) {
+}: ProcessProfileInput): Promise<boolean> {
   let educationCreates = 0;
   let educationUpdates = 0;
   let experienceCreates = 0;
@@ -891,11 +903,15 @@ async function processProfile({
       memberUpdates;
 
     console.log(`Synced member ${member.id} with ${totalUpdates} updates.`);
+
+    return true;
   } catch (error) {
     await finishSync(member.id);
 
     console.error(error);
     console.error(`Failed to sync member ${member.id}.`);
+
+    return false;
   }
 }
 

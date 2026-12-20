@@ -1,5 +1,6 @@
 import {
   type ActionFunctionArgs,
+  data,
   Form,
   type LoaderFunctionArgs,
   redirect,
@@ -26,10 +27,36 @@ export async function loader({ request }: LoaderFunctionArgs) {
 export async function action({ request }: ActionFunctionArgs) {
   const session = await ensureUserAuthenticated(request);
 
-  await syncLinkedInProfiles({
-    memberIds: [user(session)],
-    useCache: false,
-  });
+  const memberId = user(session);
+
+  let syncedMemberIds: string[];
+
+  try {
+    syncedMemberIds = await syncLinkedInProfiles({
+      memberIds: [memberId],
+      useCache: false,
+    });
+  } catch {
+    // The scrape can throw on a network failure or an unsuccessful API
+    // response; return a generic retry message instead of a 500.
+    return data(
+      {
+        error:
+          'Something went wrong while syncing your LinkedIn profile. Please try again in a moment.',
+      },
+      { status: 502 }
+    );
+  }
+
+  if (!syncedMemberIds.includes(memberId)) {
+    return data(
+      {
+        error:
+          "We couldn't sync your LinkedIn profile. Check that your LinkedIn URL is correct and your profile is public, then try again.",
+      },
+      { status: 502 }
+    );
+  }
 
   toast(session, {
     message: 'Synced LinkedIn profile.',
