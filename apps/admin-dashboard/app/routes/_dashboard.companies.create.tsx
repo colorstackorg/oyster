@@ -2,6 +2,8 @@ import {
   type ActionFunctionArgs,
   data,
   Form,
+  generatePath,
+  Link,
   type LoaderFunctionArgs,
   redirect,
   useActionData,
@@ -82,7 +84,13 @@ export async function action({ request }: ActionFunctionArgs) {
   const createResult = await createCompany(companyInput);
 
   if (!createResult.ok) {
-    return data({ error: createResult.error }, { status: createResult.code });
+    return data(
+      {
+        error: createResult.error,
+        existingCompanyId: createResult.context?.id,
+      },
+      { status: createResult.code }
+    );
   }
 
   if (resumeBookIds.length) {
@@ -117,7 +125,15 @@ export async function action({ request }: ActionFunctionArgs) {
 
 export default function CreateCompanyPage() {
   const { apifyConfigured, resumeBooks } = useLoaderData<typeof loader>();
-  const { error, errors } = getErrors(useActionData<typeof action>());
+  const actionData = useActionData<typeof action>();
+  const { error, errors } = getErrors(actionData);
+
+  const existingCompanyId =
+    actionData &&
+    'existingCompanyId' in actionData &&
+    typeof actionData.existingCompanyId === 'string'
+      ? actionData.existingCompanyId
+      : undefined;
 
   return (
     <Modal onCloseTo={Route['/companies']}>
@@ -143,7 +159,22 @@ export default function CreateCompanyPage() {
           resumeBooks={resumeBooks}
         />
 
-        <ErrorMessage>{error}</ErrorMessage>
+        <ErrorMessage>
+          {error}
+          {existingCompanyId && (
+            <>
+              {' '}
+              <Link
+                className="link"
+                to={generatePath(Route['/companies/:id/edit'], {
+                  id: existingCompanyId,
+                })}
+              >
+                View the existing company.
+              </Link>
+            </>
+          )}
+        </ErrorMessage>
 
         <Button.Group>
           <Button.Submit>Create</Button.Submit>
